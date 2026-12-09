@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PulseLab — Webcam, Mic &amp; Sensor Playground</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <!-- Top Bar: Brand, Live Sensor Status Strip, Privacy Guarantee & Master Kill Switch -->
+    <header class="topbar">
+        <div class="brand">
+            <div class="brand-logo" aria-hidden="true">⚡</div>
+            <div>
+                <h1>PulseLab</h1>
+                <p class="brand-sub">Webcam, Mic &amp; Motion Sensor Playground</p>
+            </div>
+        </div>
+
+        <div class="topbar-status" aria-label="Active sensor status">
+            <span id="top-cam-pill" class="status-pill is-off"><span class="dot"></span>Cam: OFF</span>
+            <span id="top-mic-pill" class="status-pill is-off"><span class="dot"></span>Mic: OFF</span>
+            <span id="top-motion-pill" class="status-pill is-off"><span class="dot"></span>Motion: OFF</span>
+        </div>
+
+        <div class="topbar-actions">
+            <button id="btn-privacy-info" class="btn btn-ghost" type="button" title="View privacy architecture">
+                🔒 100% On-Device · Zero Data Saved
+            </button>
+            <button id="btn-stop-all" class="btn btn-danger" type="button" disabled>
+                ⏹ Turn All Off
+            </button>
+        </div>
+    </header>
+
+    <main class="workspace">
+        <!-- Interactive Visual Stage -->
+        <section class="stage-area" aria-label="Interactive playground stage">
+            <div class="stage-toolbar">
+                <div id="mode-tabs" class="mode-tabs" role="tablist" aria-label="Playground modes">
+                    <button class="mode-tab is-active" type="button" role="tab" aria-selected="true" data-mode="robot">
+                        🎭 Mirror Companion
+                    </button>
+                    <button class="mode-tab" type="button" role="tab" aria-selected="false" data-mode="lightshow">
+                        ✨ Light &amp; Sound Show
+                    </button>
+                    <button class="mode-tab" type="button" role="tab" aria-selected="false" data-mode="game">
+                        🎮 Catch &amp; Pulse Game
+                    </button>
+                </div>
+
+                <div class="stage-quick-actions">
+                    <label class="chip-toggle" title="Play local Web Audio synthesizer tones when you move, clap, or catch orbs">
+                        <input id="toggle-soundfx" type="checkbox">
+                        <span>🔊 Synth FX</span>
+                    </label>
+                    <button id="btn-sim-all" class="btn btn-accent btn-sm" type="button" title="Test all 3 sensor reactions immediately using virtual mouse/keyboard fallbacks">
+                        🧪 Virtual Demo
+                    </button>
+                </div>
+            </div>
+
+            <!-- Character Selector (visible in Mirror Companion mode) -->
+            <div id="character-bar" class="character-bar" role="group" aria-label="Mirror characters">
+                <span class="character-label">Character:</span>
+                <div id="character-tabs" class="character-tabs">
+                    <button class="character-chip is-active" type="button" data-character="robot" aria-pressed="true">
+                        🤖 Mirror Bot
+                    </button>
+                    <button class="character-chip" type="button" data-character="star" aria-pressed="false">
+                        🌟 Star Circle
+                    </button>
+                    <button class="character-chip" type="button" data-character="elephant" aria-pressed="false">
+                        🐘 Echo Elephant
+                    </button>
+                </div>
+            </div>
+
+            <div id="canvas-wrap" class="canvas-wrap">
+                <canvas id="stage-canvas"></canvas>
+
+                <!-- Mirrored PiP Camera Preview with Motion Hotspot Overlay -->
+                <div id="cam-pip" class="cam-pip is-hidden" aria-label="Live mirrored webcam preview">
+                    <video id="cam-video" playsinline muted autoplay></video>
+                    <canvas id="cam-overlay" width="160" height="120"></canvas>
+                    <span class="pip-label">MIRRORED · IN-MEMORY ONLY</span>
+                </div>
+
+                <!-- Onboarding Overlay when all sensors are OFF -->
+                <div id="stage-onboarding" class="stage-onboarding">
+                    <div class="onboarding-card">
+                        <h2>Bring the physical world on screen</h2>
+                        <p>
+                            Turn on your <strong>Webcam</strong>, <strong>Microphone</strong>, or phone <strong>Motion Sensors</strong>—or combine all three!
+                            Nothing is recorded, stored, or sent to any server.
+                        </p>
+                        <div class="onboarding-buttons">
+                            <button id="btn-quick-cam" class="btn btn-primary" type="button">📷 Start Camera</button>
+                            <button id="btn-quick-mic" class="btn btn-primary" type="button">🎙️ Start Mic</button>
+                            <button id="btn-quick-motion" class="btn btn-primary" type="button">📱 Start Motion</button>
+                            <button id="btn-quick-virtual" class="btn btn-outline" type="button">🧪 Try Virtual Fallback</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Live HUD Badge -->
+                <div id="stage-hud" class="stage-hud">
+                    <span id="stage-hint">Activate any sensor or drag on canvas in Virtual mode</span>
+                </div>
+
+                <!-- Game Quick Pulse / Reset Controls (visible in Game mode) -->
+                <div id="game-controls" class="game-controls is-hidden">
+                    <button id="btn-game-pulse" class="btn btn-accent btn-sm" type="button">💥 Sonic Pulse (Space)</button>
+                    <button id="btn-game-restart" class="btn btn-ghost btn-sm" type="button">↻ Reset Score</button>
+                </div>
+            </div>
+
+            <!-- Live Physical-to-Digital Telemetry Strip -->
+            <div class="telemetry-strip" aria-label="Live ephemeral sensor values">
+                <div class="tele-item">
+                    <span class="tele-label">Cam Motion</span>
+                    <span id="tele-cam-energy" class="tele-val">0%</span>
+                </div>
+                <div class="tele-item">
+                    <span class="tele-label">Motion Pos (X, Y)</span>
+                    <span id="tele-cam-pos" class="tele-val">0.50, 0.50</span>
+                </div>
+                <div class="tele-item">
+                    <span class="tele-label">Mic Level / Pitch</span>
+                    <span id="tele-mic-level" class="tele-val">-60 dB · -- Hz</span>
+                </div>
+                <div class="tele-item">
+                    <span class="tele-label">Tilt (X°, Y°)</span>
+                    <span id="tele-tilt" class="tele-val">0°, 0°</span>
+                </div>
+                <div class="tele-item">
+                    <span class="tele-label">Shake Force</span>
+                    <span id="tele-shake" class="tele-val">0%</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Sensor Control Deck -->
+        <aside class="control-deck" aria-label="Sensor controls and explanations">
+            <!-- 1. WEBCAM CARD -->
+            <article id="card-camera" class="sensor-card">
+                <div class="card-header">
+                    <div class="card-title-group">
+                        <span class="sensor-icon">📷</span>
+                        <div>
+                            <h3>Camera <small>Optical Motion</small></h3>
+                            <span id="cam-badge" class="badge badge-off">OFF</span>
+                        </div>
+                    </div>
+                    <label class="switch" title="Turn Camera On or Off">
+                        <input id="toggle-camera" type="checkbox" aria-label="Toggle camera sensor">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+
+                <p class="sensor-explain">
+                    <strong>What it does:</strong> Compares consecutive video frames on a tiny 64×48 grid in browser memory to detect <em>where</em> you move and <em>how fast</em>. Frames are overwritten every tick and never saved.
+                </p>
+
+                <div class="meter-row">
+                    <div class="meter-track"><div id="cam-meter" class="meter-fill meter-cam"></div></div>
+                    <span id="cam-readout" class="meter-val">Idle</span>
+                </div>
+
+                <div class="card-controls">
+                    <label class="range-label">
+                        Sensitivity
+                        <input id="cam-sensitivity" type="range" min="0.5" max="2.5" step="0.1" value="1.2">
+                    </label>
+                    <label class="chip-toggle chip-sm">
+                        <input id="toggle-cam-preview" type="checkbox" checked>
+                        <span>Show Mirror Preview</span>
+                    </label>
+                </div>
+
+                <div class="fallback-row">
+                    <button id="btn-cam-sim" class="btn btn-outline btn-xs" type="button">
+                        🖱️ Use Virtual Camera (Pointer)
+                    </button>
+                    <label id="cam-autowave-wrap" class="chip-toggle chip-sm is-hidden">
+                        <input id="toggle-cam-autowave" type="checkbox">
+                        <span>Auto-Wave</span>
+                    </label>
+                </div>
+
+                <div id="cam-msg" class="sensor-msg is-hidden" role="status"></div>
+            </article>
+
+            <!-- 2. MICROPHONE CARD -->
+            <article id="card-mic" class="sensor-card">
+                <div class="card-header">
+                    <div class="card-title-group">
+                        <span class="sensor-icon">🎙️</span>
+                        <div>
+                            <h3>Microphone <small>Voice &amp; Beat</small></h3>
+                            <span id="mic-badge" class="badge badge-off">OFF</span>
+                        </div>
+                    </div>
+                    <label class="switch" title="Turn Microphone On or Off">
+                        <input id="toggle-mic" type="checkbox" aria-label="Toggle microphone sensor">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+
+                <p class="sensor-explain">
+                    <strong>What it does:</strong> Reads live volume, pitch frequencies (bass, mid, treble), and sudden claps via Web Audio <code>AnalyserNode</code>. No audio is ever recorded or stored.
+                </p>
+
+                <div class="mic-viz-row">
+                    <div id="mic-spectrum-mini" class="spectrum-mini" aria-hidden="true"></div>
+                    <span id="mic-readout" class="meter-val">Idle</span>
+                </div>
+
+                <div class="card-controls">
+                    <label class="range-label">
+                        Sensitivity
+                        <input id="mic-sensitivity" type="range" min="0.5" max="2.5" step="0.1" value="1.2">
+                    </label>
+                    <button id="btn-sim-clap" class="btn btn-ghost btn-xs" type="button" title="Trigger a clap/beat transient">
+                        👏 Clap / Pulse
+                    </button>
+                </div>
+
+                <div class="fallback-row">
+                    <button id="btn-mic-sim" class="btn btn-outline btn-xs" type="button">
+                        🎵 Use Virtual Mic (Voice Synth)
+                    </button>
+                </div>
+
+                <div id="mic-msg" class="sensor-msg is-hidden" role="status"></div>
+            </article>
+
+            <!-- 3. MOTION SENSORS CARD -->
+            <article id="card-motion" class="sensor-card">
+                <div class="card-header">
+                    <div class="card-title-group">
+                        <span class="sensor-icon">📱</span>
+                        <div>
+                            <h3>Motion <small>Tilt &amp; Shake</small></h3>
+                            <span id="motion-badge" class="badge badge-off">OFF</span>
+                        </div>
+                    </div>
+                    <label class="switch" title="Turn Motion Sensors On or Off">
+                        <input id="toggle-motion" type="checkbox" aria-label="Toggle accelerometer and gyroscope sensors">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+
+                <p class="sensor-explain">
+                    <strong>What it does:</strong> Uses your phone's gyroscope (tilt angle) and accelerometer (shake force) to bend gravity and steer visuals. On laptops without motion hardware, use the Virtual Tilt Pad below.
+                </p>
+
+                <div class="motion-viz-row">
+                    <div id="tilt-bubble-pad" class="tilt-bubble-pad" title="Live tilt indicator (or drag here when Virtual Motion is active)">
+                        <div class="tilt-crosshair"></div>
+                        <div id="tilt-bubble-dot" class="tilt-bubble-dot"></div>
+                    </div>
+                    <div class="motion-stats">
+                        <span id="motion-readout" class="meter-val">Idle</span>
+                        <small class="hint-text">Tip: Drag pad in Virtual mode or use Arrow/WASD keys</small>
+                    </div>
+                </div>
+
+                <div class="card-controls">
+                    <button id="btn-motion-zero" class="btn btn-ghost btn-xs" type="button" title="Set current holding angle as center (0°, 0°)">
+                        🎯 Calibrate Zero
+                    </button>
+                    <button id="btn-sim-shake" class="btn btn-ghost btn-xs" type="button" title="Trigger a shake burst">
+                        📳 Shake!
+                    </button>
+                </div>
+
+                <div class="fallback-row">
+                    <button id="btn-motion-sim" class="btn btn-outline btn-xs" type="button">
+                        🕹️ Use Virtual Tilt Pad
+                    </button>
+                </div>
+
+                <div id="motion-msg" class="sensor-msg is-hidden" role="status"></div>
+            </article>
+        </aside>
+    </main>
+
+    <!-- Privacy Guarantee Modal -->
+    <div id="privacy-modal" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="privacy-title">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h2 id="privacy-title">🔒 Ephemeral On-Device Privacy Guarantee</h2>
+                <button id="btn-close-privacy" class="btn btn-ghost btn-sm" type="button" aria-label="Close privacy dialog">✕</button>
+            </div>
+            <ul class="privacy-list">
+                <li><strong>Zero Uploads:</strong> No camera frames, microphone audio, or motion readings ever leave your browser tab. There are no upload endpoints.</li>
+                <li><strong>Zero Storage:</strong> No <code>MediaRecorder</code>, <code>localStorage</code>, <code>sessionStorage</code>, cookies, or IndexedDB are used. Even game high scores reset when you close the tab.</li>
+                <li><strong>Instant Overwrite:</strong> Video frames are downsampled to 64×48 in volatile RAM and overwritten every ~16 ms solely to compute pixel movement.</li>
+                <li><strong>Immediate Hardware Release:</strong> Toggling any sensor OFF (or clicking <em>Turn All Off</em>) calls <code>MediaStreamTrack.stop()</code> immediately so your webcam/mic indicator light turns off.</li>
+            </ul>
+            <div class="modal-footer">
+                <button id="btn-ok-privacy" class="btn btn-primary" type="button">Got it</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/sensors.js"></script>
+    <script src="/static/visuals.js"></script>
+    <script src="/static/script.js"></script>
+</body>
+</html>
